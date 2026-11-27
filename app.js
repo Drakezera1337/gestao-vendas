@@ -915,6 +915,7 @@ function vForm(r) {
 
 // ─── Despesas ───────────────────────────────────────────────────────────────
 const FORMAS_DESPESA = { Pix: '<span class="pos">💚 Pix</span>', 'Cartão': '<span style="color:var(--azul)">💳 Cartão</span>' };
+const TIPOS_DESPESA = { Empresa: '<span style="color:var(--azul)">🏢 Empresa</span>', Pessoal: '<span style="color:#7C6FCD">👤 Pessoal</span>' };
 const filtroDesp = { modo: 'mes', mes: mesISO(), de: `${mesISO()}-01`, ate: hojeISO() };
 
 function vDespesas() {
@@ -949,11 +950,13 @@ function vDespesas() {
     <div class="grade" style="margin-bottom:10px">
       ${kpi('💚 Pix', fmtBRL(tot(lista.filter((d) => d.forma_pagamento === 'Pix'))), { cor: 'var(--verde)' })}
       ${kpi('💳 Cartão', fmtBRL(tot(lista.filter((d) => d.forma_pagamento === 'Cartão'))), { cor: 'var(--azul)' })}
+      ${kpi('🏢 Empresa', fmtBRL(tot(lista.filter((d) => d.tipo === 'Empresa'))), { cor: 'var(--azul)' })}
+      ${kpi('👤 Pessoal', fmtBRL(tot(lista.filter((d) => d.tipo === 'Pessoal'))), { cor: '#7C6FCD' })}
     </div>
     ${lista.some((d) => !FORMAS_DESPESA[d.forma_pagamento]) ? `<div class="sub" style="margin-bottom:8px">❔ Sem forma: ${fmtBRL(tot(lista.filter((d) => !FORMAS_DESPESA[d.forma_pagamento])))} — toque na despesa para escolher Pix ou Cartão</div>` : ''}
     <div class="itens">${lista.length ? lista.map((d) => `<a class="card item" href="#/despesa/${d.uid}">
       <div class="item-topo"><span class="item-nome">${esc(d.nome)}</span><b class="neg">${fmtBRL(d.valor)}</b></div>
-      <div class="linha"><span>${fmtData(d.data)}</span>${FORMAS_DESPESA[d.forma_pagamento] || '<span class="neg">❔ sem forma</span>'}${d.descricao ? `<span>${esc(d.descricao)}</span>` : ''}</div></a>`).join('')
+      <div class="linha"><span>${fmtData(d.data)}</span>${FORMAS_DESPESA[d.forma_pagamento] || '<span class="neg">❔ sem forma</span>'}${TIPOS_DESPESA[d.tipo] || '<span class="neg">❔ sem tipo</span>'}${d.descricao ? `<span>${esc(d.descricao)}</span>` : ''}</div></a>`).join('')
       : '<div class="vazio">Nenhuma despesa neste período.</div>'}</div>
     <button type="button" class="fab" aria-label="Nova despesa" data-ir="#/despesa/nova">+</button>`;
 
@@ -989,6 +992,10 @@ function vDespesa(r) {
       <div class="segmento" style="margin-top:4px" id="formaDesp">
         ${[['Pix', '💚 Pix'], ['Cartão', '💳 Cartão']].map(([v, t]) => `<button type="button" data-forma="${v}" class="${d?.forma_pagamento === v ? 'ativo' : ''}">${t}</button>`).join('')}
       </div></div>
+    <div class="campo"><span class="sub">Tipo de gasto *</span>
+      <div class="segmento" style="margin-top:4px" id="tipoDesp">
+        ${[['Empresa', '🏢 Empresa'], ['Pessoal', '👤 Pessoal']].map(([v, t]) => `<button type="button" data-tipo="${v}" class="${d?.tipo === v ? 'ativo' : ''}">${t}</button>`).join('')}
+      </div></div>
     ${campo('Descrição', `<input type="text" name="descricao" value="${esc(d?.descricao)}">`)}
     <div class="acoes">
       ${d ? '<button type="button" class="btn perigo" id="excluir">🗑 Excluir</button>' : ''}
@@ -996,6 +1003,11 @@ function vDespesa(r) {
     </div></form>`;
   const f = $('#f');
   let forma = d?.forma_pagamento || '';
+  let tipo = d?.tipo || '';
+  $$('[data-tipo]', f).forEach((b) => b.addEventListener('click', () => {
+    tipo = b.dataset.tipo;
+    $$('[data-tipo]', f).forEach((x) => x.classList.toggle('ativo', x === b));
+  }));
   $$('[data-forma]', f).forEach((b) => b.addEventListener('click', () => {
     forma = b.dataset.forma;
     $$('[data-forma]', f).forEach((x) => x.classList.toggle('ativo', x === b));
@@ -1005,7 +1017,8 @@ function vDespesa(r) {
     const nome = f.elements.nome.value.trim(), valor = f.elements.valor.value.trim(), data = f.elements.data.value;
     if (!nome || !valor || !data) return toast('Preencha nome, valor e data.');
     if (!forma) return toast('Escolha a forma de pagamento: Pix ou Cartão.');
-    Dados.gravar('despesas', uid, { nome, valor: lerValor(valor), data, forma_pagamento: forma, descricao: f.elements.descricao.value.trim(), ...(d ? {} : { criado_em: agoraSQL() }) });
+    if (!tipo) return toast('Escolha se o gasto é da Empresa ou Pessoal.');
+    Dados.gravar('despesas', uid, { nome, valor: lerValor(valor), data, forma_pagamento: forma, tipo, descricao: f.elements.descricao.value.trim(), ...(d ? {} : { criado_em: agoraSQL() }) });
     formAberto = false;
     toast('Despesa salva');
     voltar('#/despesas');
