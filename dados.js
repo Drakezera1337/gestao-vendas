@@ -128,7 +128,7 @@ const BATS = Array.from({ length: 51 }, (_, i) => `${100 - i}%`);
 const ORIGENS = ['', 'OlxPay', 'OLX', 'Facebook', 'Tráfego pago', 'Marketplace (grátis)', 'Instagram / WhatsApp', 'Indicação', 'Cliente antigo', 'Troca', 'Outro'];
 const ORIGEM_ANUNCIO = 'Tráfego pago';
 const CANAIS_TRAFEGO = ['Facebook / Instagram (Meta)', 'OLX (destaque)', 'Google', 'Outro'];
-const STATUS_ITEM = ['', 'Aguardando venda', 'Chegando', 'Aguardando envio'];
+const STATUS_ITEM = ['', 'Aguardando venda', 'Reservado', 'Chegando', 'Aguardando envio', 'Vendido'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
 const num = (v) => Number(v) || 0;
@@ -187,7 +187,9 @@ function nomeExibicao(p) {
   return partes.join(' | ') || p.nome || '—';
 }
 
-const custo = (p) => num(p.preco_compra) + num(p.custo_reparo);
+// Igual ao PC: compra + conserto + combustível da busca + custo adicional; na venda, também o combustível da entrega
+const custosExtras = (p) => num(p.custo_busca) + num(p.custo_extra) + (p.data_venda ? num(p.custo_entrega) : 0);
+const custo = (p) => num(p.preco_compra) + num(p.custo_reparo) + custosExtras(p);
 const vendido = (p) => num(p.preco_venda) > 0 && !!p.data_venda;
 // "Com defeito" (reparo=1): só vai para Em conserto depois de ter data de envio e volta para o
 // estoque quando tem data de entrega. Com defeito e sem envio continua no estoque. (Igual ao PC.)

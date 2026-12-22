@@ -383,6 +383,9 @@ function vProduto(r) {
       ${linhaDet('Data da compra', fmtData(p.data_compra))}
       ${linhaDet('Preço de compra', fmtBRL(p.preco_compra), 'forte')}
       ${num(p.reparo) ? linhaDet('Custo do conserto', fmtBRL(p.custo_reparo)) : ''}
+      ${num(p.custo_extra) ? linhaDet('Custo adicional', `${fmtBRL(p.custo_extra)}${p.custo_extra_desc ? ` <span class="sub">(${esc(p.custo_extra_desc)})</span>` : ''}`) : ''}
+      ${num(p.custo_busca) ? linhaDet('Combustível da busca', fmtBRL(p.custo_busca)) : ''}
+      ${p.data_venda && num(p.custo_entrega) ? linhaDet('Combustível da entrega', fmtBRL(p.custo_entrega)) : ''}
       ${!p.data_venda && num(p.preco_previsto) ? linhaDet('Preço previsto de venda', fmtBRL(p.preco_previsto)) + linhaDet('Lucro previsto', fmtBRL(num(p.preco_previsto) - custo(p)), cls(num(p.preco_previsto) - custo(p))) : ''}
       ${linhaDet('Data da venda', fmtData(p.data_venda))}
       ${pv ? linhaDet('Preço de venda', fmtBRL(pv), 'forte pos') : ''}
@@ -699,7 +702,8 @@ function vForm(r) {
     calcular();
   }
   function calcular() {
-    const pc = lerValor(el('preco_compra').value), cr = el('reparo').checked ? lerValor(el('custo_reparo').value) : 0;
+    const pc = lerValor(el('preco_compra').value), cr = (el('reparo').checked ? lerValor(el('custo_reparo').value) : 0)
+      + (p ? custosExtras({ ...p, data_venda: el('data_venda').value }) : 0);
     const pv = lerValor(el('preco_venda').value);
     let txt = '';
     if (pc || pv) {
@@ -884,6 +888,9 @@ function vForm(r) {
       d[`pag_${k}`] = marcado ? 1 : 0;
       d[`val_${k}`] = marcado ? lerValor(el(`val_${k}`).value) : 0;
     }
+    // com data de venda → status "Vendido"; venda desfeita → volta para "Aguardando venda"
+    if (d.data_venda) d.status_item = 'Vendido';
+    else if (d.status_item === 'Vendido') d.status_item = 'Aguardando venda';
 
     const salvos = Dados.emLote(() => {
       const uids = [];
