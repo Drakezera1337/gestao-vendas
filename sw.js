@@ -1,8 +1,8 @@
 // App instalável e funcionando sem internet: guarda os arquivos do site.
 // Os dados ficam no localStorage e a API do GitHub nunca passa pelo cache.
-const CACHE = 'gestao-v30';
-const ARQUIVOS = ['./', 'index.html', 'styles.css?v=30', 'config.js?v=30', 'cripto.js?v=30', 'dados.js?v=30',
-  'sync.js?v=30', 'app.js?v=30', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const CACHE = 'gestao-v31';
+const ARQUIVOS = ['./', 'index.html', 'styles.css?v=31', 'config.js?v=31', 'cripto.js?v=31', 'dados.js?v=31',
+  'sync.js?v=31', 'app.js?v=31', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

@@ -2,7 +2,7 @@
 // Formato: { produtos: {uid: registro}, despesas: {...}, parcelas: {...}, exclusoes: {tabela: {uid: ms}} }
 // Todo registro tem `u` = momento da última alteração (ms). Na mescla vence o `u` mais novo;
 // uma exclusão vence se for mais nova que a última edição.
-const TABELAS = ['produtos', 'despesas', 'parcelas', 'gastos_contas', 'gastos_lanc', 'trafego'];
+const TABELAS = ['produtos', 'despesas', 'parcelas', 'gastos_contas', 'gastos_lanc', 'trafego', 'garantias'];
 
 function estadoVazio() {
   return { v: 1, ...Object.fromEntries(TABELAS.map((t) => [t, {}])), exclusoes: Object.fromEntries(TABELAS.map((t) => [t, {}])) };
@@ -39,10 +39,11 @@ function mesclar(a, b) {
 
 function iguais(a, b) {
   for (const t of TABELAS) {
-    const ka = Object.keys(a[t]), kb = Object.keys(b[t]);
-    if (ka.length !== kb.length || ka.some((k) => b[t][k]?.u !== a[t][k].u)) return false;
-    const xa = Object.keys(a.exclusoes[t]), xb = Object.keys(b.exclusoes[t]);
-    if (xa.length !== xb.length || xa.some((k) => b.exclusoes[t][k] !== a.exclusoes[t][k])) return false;
+    // a nuvem pode vir de um PC com versão anterior, sem as tabelas novas
+    const ra = a[t] || {}, rb = b[t] || {}, ea = a.exclusoes?.[t] || {}, eb = b.exclusoes?.[t] || {};
+    const ka = Object.keys(ra), xa = Object.keys(ea);
+    if (ka.length !== Object.keys(rb).length || ka.some((k) => rb[k]?.u !== ra[k].u)) return false;
+    if (xa.length !== Object.keys(eb).length || xa.some((k) => eb[k] !== ea[k])) return false;
   }
   return true;
 }
@@ -115,6 +116,8 @@ const Dados = (() => {
     gastosContas: () => lista('gastos_contas'),
     contaGasto: (uid) => (db.gastos_contas[uid] ? { ...db.gastos_contas[uid], uid } : null),
     lancGasto: (uid) => db.gastos_lanc[uid] || null,
+    garantias: () => lista('garantias'),
+    garantia: (uid) => (db.garantias[uid] ? { ...db.garantias[uid], uid } : null),
     trafego: () => lista('trafego'),
     investimento: (uid) => (db.trafego[uid] ? { ...db.trafego[uid], uid } : null),
   };
@@ -310,4 +313,40 @@ function salvarLancGasto(contaUid, mes, { valor, pago }) {
     conta_uid: contaUid, mes, valor: valor === undefined ? num(atual.valor) : valor, pago: p,
     data_pagamento: p ? (num(atual.pago) ? atual.data_pagamento || '' : hojeISO()) : '',
   });
+}
+
+// ─── Garantias (queixas de quem já comprou) — mesmas regras do PC (garantia_casos.py) ─────
+const PRAZO_GARANTIA = 90; // dias corridos a partir da data da venda
+const GAR_ST = { aberto: ['Aberta', 'chegando'], analise: ['Em análise', 'chegando'], resolvido: ['Resolvida', 'vendido'], negado: ['Não coberta', 'estoque'], excluido: ['Excluída', 'estoque'] };
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const fone8 = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length >= 8 ? d.slice(-8) : ''; };
+const diasEntre = (de, ate) => Math.round((new Date(`${ate}T12:00`) - new Date(`${de}T12:00`)) / 864e5);
+function somaDias(iso, n) {
+  const d = new Date(`${iso}T12:00`); d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+// Vale a data em que o cliente RECLAMOU: reclamou dentro do prazo, continua coberto até resolver.
+function prazoGarantia(dataVenda, dataQueixa = '', prazo = PRAZO_GARANTIA) {
+  if (!dataVenda) return { ate: '', resta: null, dia: null, coberto: null, prazo };
+  const venda = dataVenda.slice(0, 10), ate = somaDias(venda, prazo), queixa = dataQueixa || hojeISO();
+  return { ate, resta: diasEntre(hojeISO(), ate), dia: diasEntre(venda, queixa), coberto: queixa <= ate, prazo };
+}
+function nomeVenda(p) {
+  const c = subCats(p);
+  return (!c.includes('servico') && c.includes('console') && p.console_nome) || p.nome || p.console_nome || '—';
+}
+// junta à queixa a venda ligada; se o item foi revendido a outra pessoa, vale o que ficou guardado na queixa
+function montarGarantia(c) {
+  let p = c.produto_uid ? Dados.produto(c.produto_uid) : null;
+  if (p && (!p.data_venda || (c.venda_comprador != null && semAcento(p.nome_comprador) !== semAcento(c.venda_comprador)))) p = null;
+  const vendaData = p ? p.data_venda : c.venda_data || '';
+  return { ...c, status: GAR_ST[c.status] ? c.status : 'aberto', venda: p, vendaData, vendaNome: (p && nomeVenda(p)) || c.venda_nome || '',
+    ...prazoGarantia(vendaData, c.data_queixa, num(c.prazo) || PRAZO_GARANTIA) };
+}
+const garantiasAbertas = () => Dados.garantias().map(montarGarantia).filter((c) => ['aberto', 'analise'].includes(c.status));
+// o que fica gravado na queixa quando ela é ligada a uma venda ('' = nenhuma)
+function ligacaoVenda(uid) {
+  const p = uid ? Dados.produto(uid) : null;
+  return p ? { produto_uid: uid, vinculo: 'manual', venda_data: p.data_venda, venda_nome: nomeVenda(p), venda_comprador: (p.nome_comprador || '').trim(), prazo: PRAZO_GARANTIA }
+    : { produto_uid: null, vinculo: 'nenhum', venda_data: null, venda_nome: null, venda_comprador: null };
 }

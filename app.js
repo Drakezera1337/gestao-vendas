@@ -63,7 +63,8 @@ function render() {
   const telas = { inicio: vInicio, lista: vLista, produto: vProduto, form: vForm, despesas: vDespesas,
     despesa: vDespesa, fiado: vFiado, clientes: vClientes, cliente: vCliente, mais: vMais, config: vConfig,
     'lucro-fiado': vLucroFiado, gastos: vGastos, 'gasto-conta': vGastoConta, 'gastos-ano': vGastosAno,
-    trafego: vTrafego, investimento: vInvestimento };
+    trafego: vTrafego, investimento: vInvestimento,
+    garantias: vGarantias, garantia: vGarantia };
   (telas[v] || vInicio)(r);
   tela.scrollTo(0, mesma ? y : 0);
 }
@@ -1369,6 +1370,141 @@ function vInvestimento(r) {
 }
 
 // ─── Mais / Configuração ────────────────────────────────────────────────────
+// ─── Garantias (queixas de quem já comprou + prazo de cada venda) ───────────
+let filtroGar = { aba: 'queixas', filtro: 'abertas', busca: '' };
+const nDias = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
+function textoPrazoCaso(c) { // [título, detalhe, classe]
+  if (!c.ate) return ['Venda não encontrada', 'toque para ligar à venda', ''];
+  if (!c.coberto) return ['Fora da garantia', `reclamou ${nDias(c.dia - c.prazo)} depois do fim`, 'neg'];
+  return ['Na garantia', c.resta < 0 ? 'o prazo já acabou, mas reclamou a tempo' : c.resta === 0 ? 'último dia hoje' : `${c.resta === 1 ? 'falta' : 'faltam'} ${nDias(c.resta)}`, 'pos'];
+}
+function textoPrazoVenda(z) {
+  if (z.resta < 0) return `<span class="sub">venceu há ${nDias(-z.resta)}</span>`;
+  return `<b class="${z.resta <= 10 ? '' : 'pos'}" ${z.resta <= 10 ? 'style="color:var(--amb)"' : ''}>${z.resta === 0 ? 'último dia hoje' : `${z.resta === 1 ? 'falta' : 'faltam'} ${nDias(z.resta)}`}</b>`;
+}
+const vendasGarantia = () => Dados.produtos().filter((p) => p.data_venda).sort((a, b) => b.data_venda.localeCompare(a.data_venda));
+
+function vGarantias() {
+  titulo('Garantias', true);
+  const abertas = garantiasAbertas();
+  const vend = filtroGar.aba === 'vendas';
+  const filtros = vend ? [['dentro', 'Na garantia'], ['vencidas', 'Vencidas'], ['todas', 'Todas']] : [['abertas', 'Em aberto'], ['fechadas', 'Encerradas'], ['excluidas', 'Excluídas']];
+  tela.innerHTML = `
+    <div class="grade">
+      ${kpi('Queixas em aberto', abertas.length, { cor: 'var(--amb)', nota: `${abertas.filter((c) => c.coberto).length} na garantia` })}
+      ${kpi('Itens na garantia', vendasGarantia().filter((p) => prazoGarantia(p.data_venda).resta >= 0).length, { cor: 'var(--verde)', nota: `${PRAZO_GARANTIA} dias da venda` })}
+    </div>
+    <div class="segmento" style="margin-top:10px">${[['queixas', 'Queixas'], ['vendas', 'Prazo por venda']].map(([k, t]) => `<button type="button" class="${filtroGar.aba === k ? 'ativo' : ''}" data-aba-gar="${k}">${t}</button>`).join('')}</div>
+    <div class="segmento" style="margin-top:8px">${filtros.map(([k, t]) => `<button type="button" class="${filtroGar.filtro === k ? 'ativo' : ''}" data-filtro-gar="${k}">${t}</button>`).join('')}</div>
+    <div class="filtros"><div class="busca"><input type="search" id="buscaGar" placeholder="Buscar cliente, telefone ou item" value="${esc(filtroGar.busca)}" autocomplete="off"></div></div>
+    <div class="contador" id="nGar"></div><div class="itens" id="listaGar"></div>
+    <button type="button" class="fab" id="novaGar" aria-label="Nova queixa">+</button>`;
+  $$('[data-aba-gar]', tela).forEach((b) => b.addEventListener('click', () => { filtroGar.aba = b.dataset.abaGar; filtroGar.filtro = filtroGar.aba === 'vendas' ? 'dentro' : 'abertas'; render(); }));
+  $$('[data-filtro-gar]', tela).forEach((b) => b.addEventListener('click', () => { filtroGar.filtro = b.dataset.filtroGar; render(); }));
+  $('#novaGar').addEventListener('click', () => ir('#/garantia/nova'));
+  $('#buscaGar').addEventListener('input', (e) => { filtroGar.busca = e.target.value; listarGarantias(); });
+  listarGarantias();
+}
+
+function listarGarantias() {
+  const q = semAcento(filtroGar.busca), dig = filtroGar.busca.replace(/\D/g, '');
+  const bate = (...t) => !q || t.some((x) => semAcento(x).includes(q)) || (dig.length >= 4 && t.some((x) => String(x || '').replace(/\D/g, '').includes(dig)));
+  let l, html;
+  if (filtroGar.aba === 'vendas') {
+    l = vendasGarantia().map((p) => ({ p, z: prazoGarantia(p.data_venda) }))
+      .filter(({ p, z }) => (filtroGar.filtro === 'todas' || (filtroGar.filtro === 'dentro') === (z.resta >= 0)) && bate(nomeVenda(p), p.nome, p.nome_comprador, p.tel_comprador, p.num_serie));
+    html = l.map(({ p, z }) => `<a class="card item" href="#/produto/${p.uid}">
+      <div class="item-topo"><span class="item-nome">${esc(nomeVenda(p))}</span>${textoPrazoVenda(z)}</div>
+      ${p.nome_comprador ? `<div class="linha"><span>${esc(p.nome_comprador)}</span></div>` : ''}
+      <div class="linha"><span>vendido ${fmtData(p.data_venda)}</span><span>até <b>${fmtData(z.ate)}</b></span></div></a>`).join('');
+  } else {
+    const grupo = (c) => (c.status === 'excluido' ? 'excluidas' : ['resolvido', 'negado'].includes(c.status) ? 'fechadas' : 'abertas');
+    l = Dados.garantias().map(montarGarantia)
+      .filter((c) => grupo(c) === filtroGar.filtro && bate(c.nome, c.contato, c.produto, c.problema, c.vendaNome, c.venda_comprador))
+      .sort((a, b) => (a.status === 'analise') - (b.status === 'analise') || (b.data_queixa || '').localeCompare(a.data_queixa || ''));
+    html = l.map((c) => {
+      const [t, det, cor] = textoPrazoCaso(c), [st, stCls] = GAR_ST[c.status];
+      return `<a class="card item" href="#/garantia/${c.uid}">
+        <div class="item-topo"><span class="item-nome">${esc(c.nome || c.venda_comprador || 'Cliente')}</span><span class="tags"><span class="tag ${stCls}">${st}</span></span></div>
+        <div class="linha"><span><b>${esc(c.vendaNome || c.produto || '—')}</b></span></div>
+        <div class="linha"><span>${esc(c.problema)}</span></div>
+        <div class="linha"><span><b class="${cor}">${t}</b> · ${det}</span></div>
+        <div class="linha">${c.vendaData ? `<span>vendido ${fmtData(c.vendaData)}</span>` : ''}<span>reclamou ${fmtData(c.data_queixa)}</span></div></a>`;
+    }).join('');
+  }
+  $('#nGar').textContent = filtroGar.aba === 'vendas' ? `${l.length} ${l.length === 1 ? 'item' : 'itens'}` : `${l.length} ${l.length === 1 ? 'queixa' : 'queixas'}`;
+  $('#listaGar').innerHTML = html || `<div class="vazio">${q ? 'Nada encontrado.' : filtroGar.filtro === 'abertas' ? 'Nenhuma queixa em aberto.' : 'Nada por aqui.'}</div>`;
+}
+
+// uid = queixa existente; 'nova' = anotar uma (com ?venda=<uid> já ligada)
+function vGarantia(r) {
+  const uid = r.partes[1] !== 'nova' ? r.partes[1] : null;
+  const c = uid && Dados.garantia(uid) ? montarGarantia(Dados.garantia(uid)) : null;
+  titulo(c ? c.nome || 'Queixa' : 'Nova queixa', true);
+  if (uid && !c) { tela.innerHTML = '<div class="vazio">Queixa não encontrada.</div>'; return; }
+  formAberto = true;
+  const vendaIni = c ? c.produto_uid || '' : r.q.get('venda') || '';
+  // as compras deste cliente vêm primeiro na lista
+  const f8 = c && (fone8(c.contato) || fone8(c.venda?.tel_comprador)), nm = c && semAcento(c.venda_comprador);
+  const dele = (p) => p.uid === vendaIni || (f8 && fone8(p.tel_comprador) === f8) || (nm && semAcento(p.nome_comprador) === nm);
+  const vendas = vendasGarantia(), ordem = [...vendas.filter(dele), ...vendas.filter((p) => !dele(p))];
+  // venda ligada que não está mais na lista (desfeita ou apagada): mantém a opção para não perder a ligação ao salvar
+  const orfa = vendaIni && !ordem.some((p) => p.uid === vendaIni) ? `<option value="${esc(vendaIni)}" selected>${esc(c?.venda_nome || 'Venda antiga')} · ${fmtData(c?.venda_data)}</option>` : '';
+  const selVenda = `<select name="venda"><option value="">— sem venda ligada —</option>${orfa}${ordem.map((p) => `<option value="${p.uid}" ${p.uid === vendaIni ? 'selected' : ''}>${esc(nomeVenda(p))} · ${fmtData(p.data_venda)}${p.nome_comprador ? ` · ${esc(p.nome_comprador)}` : ''}</option>`).join('')}</select>`;
+  const dig = c?.canal === 'whatsapp' ? String(c.contato || '').replace(/\D/g, '') : '';
+  const link = dig.length >= 10 ? `https://wa.me/${dig.length <= 11 ? `55${dig}` : dig}` : /^https?:/.test(c?.contato || '') ? c.contato : '';
+  tela.innerHTML = `
+    ${c ? `<div class="card det">
+      ${linhaDet('Problema', esc(c.problema))}${linhaDet('Conversado', esc(c.detalhes))}${linhaDet('Última mensagem', c.ultima_msg ? `“${esc(c.ultima_msg)}”` : '')}
+      ${linhaDet('Reclamou em', `${fmtData(c.data_queixa)}${c.dia != null ? ` (dia ${c.dia} de ${c.prazo})` : ''}`)}</div>` : ''}
+    <form id="f" class="card bloco" novalidate autocomplete="off" style="margin-top:10px">
+      ${campo('Venda', selVenda)}<div id="garPrazo" class="aviso"></div>
+      ${c?.vinculo === 'nome' ? '<div class="sub" style="margin-bottom:8px">Venda achada só pelo nome: confira se é ela mesmo.</div>' : ''}
+      ${c ? campo('Situação', `<select name="status">${Object.entries(GAR_ST).filter(([k]) => k !== 'excluido' || c.status === k).map(([k, v]) => `<option value="${k}" ${k === c.status ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>`)
+        : `${campo('Cliente', '<input type="text" name="nome" placeholder="Preenchido pela venda" autocapitalize="words">')}${campo('Problema *', '<textarea name="problema" rows="3" placeholder="Ex.: controle com o botão agarrando"></textarea>')}`}
+      ${campo('Reclamou em', `<input type="date" name="data_queixa" value="${esc(c?.data_queixa || hojeISO())}">`)}
+      ${campo('Anotações', `<textarea name="obs" rows="3" placeholder="Ex.: levei para o técnico">${esc(c?.obs)}</textarea>`)}
+      ${link || c?.venda ? `<div class="acoes">${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Abrir conversa</a>` : ''}${c?.venda ? `<a class="btn" href="#/produto/${c.produto_uid}">Ver a venda</a>` : ''}</div>` : ''}
+      <div class="acoes">${c && c.status !== 'excluido' ? '<button type="button" class="btn perigo" id="excluir">Excluir</button>' : ''}<button type="submit" class="btn prim">Salvar</button></div>
+    </form>`;
+  const f = $('#f').elements;
+  const mostrarPrazo = () => {
+    const mesma = c && f.venda.value === vendaIni, p = f.venda.value ? Dados.produto(f.venda.value) : null;
+    const vd = mesma ? c.vendaData : p?.data_venda || '';
+    const z = { ...prazoGarantia(vd, f.data_queixa.value, mesma ? c.prazo : PRAZO_GARANTIA) };
+    const [t, det, cor] = textoPrazoCaso(z);
+    $('#garPrazo').innerHTML = z.ate ? `<b class="${cor}">${t}</b> · ${det}<br>Vendido em ${fmtData(vd)}, garantia até <b>${fmtData(z.ate)}</b>` : 'Escolha a venda para ver o prazo.';
+  };
+  f.venda.addEventListener('change', mostrarPrazo); f.data_queixa.addEventListener('change', mostrarPrazo);
+  mostrarPrazo();
+  const fim = (msg) => { formAberto = false; toast(msg); voltar('#/garantias'); };
+  $('#f').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!f.data_queixa.value) return toast('Informe a data da reclamação.');
+    const mud = { data_queixa: f.data_queixa.value, obs: f.obs.value.trim() };
+    if (f.venda.value !== vendaIni || (!c && f.venda.value) || (c?.vinculo === 'nome' && f.venda.value)) Object.assign(mud, ligacaoVenda(f.venda.value));
+    if (c) {
+      if (f.status.value !== c.status) Object.assign(mud, { status: f.status.value, status_ts: Date.now() });
+      Dados.gravar('garantias', uid, mud);
+      return fim('Queixa atualizada');
+    }
+    const p = f.venda.value ? Dados.produto(f.venda.value) : null;
+    const nome = f.nome.value.trim() || (p?.nome_comprador || '').trim(), problema = f.problema.value.trim();
+    if (!problema) return toast('Descreva o problema.');
+    if (!nome) return toast('Escolha a venda ou informe o nome do cliente.');
+    const novo = Dados.novoUid();
+    Dados.gravar('garantias', novo, { chave: `manual:${novo}`, origem: 'manual', nome, problema, produto: p ? nomeVenda(p) : '', detalhes: '', ultima_msg: '', mensagem: '',
+      canal: fone8(p?.tel_comprador) ? 'whatsapp' : '', contato: p?.tel_comprador || '', ultima_data: f.data_queixa.value, vinculo: '', produto_uid: null, prazo: PRAZO_GARANTIA,
+      status: 'aberto', status_ts: Date.now(), criado_em: agoraSQL(), ...mud });
+    fim('Queixa anotada');
+  });
+  $('#excluir')?.addEventListener('click', () => {
+    if (!confirm('Excluir esta queixa? Ela fica no filtro Excluídas.')) return;
+    Dados.gravar('garantias', uid, { status: 'excluido', status_ts: Date.now() });
+    fim('Queixa excluída');
+  });
+}
+
 function vMais() {
   titulo('Mais');
   const abertas = Dados.parcelas().filter((x) => !num(x.pago));
@@ -1376,6 +1512,7 @@ function vMais() {
   tela.innerHTML = `<div class="card lista-mais">
       <a href="#/despesas"><span>💸</span><b>Despesas</b><small>${fmtBRL(soma(Dados.despesas().filter((d) => (d.data || '').startsWith(mesISO())), (d) => num(d.valor)))} no mês</small></a>
       <a href="#/fiado"><span>🧾</span><b>Fiado</b><small>${abertas.length} em aberto</small></a>
+      <a href="#/garantias"><span>🛡️</span><b>Garantias</b><small>${garantiasAbertas().length} em aberto</small></a>
       <a href="#/clientes"><span>👥</span><b>Clientes</b><small>›</small></a>
       <a href="#/gastos"><span>💳</span><b>Gastos</b><small>contas do mês ›</small></a>
       <a href="#/trafego"><span>📣</span><b>Tráfego pago</b><small>anúncios × vendas ›</small></a>
