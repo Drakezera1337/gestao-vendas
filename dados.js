@@ -131,7 +131,7 @@ const BATS = Array.from({ length: 51 }, (_, i) => `${100 - i}%`);
 const ORIGENS = ['', 'OlxPay', 'OLX', 'Facebook', 'Tráfego pago', 'Marketplace (grátis)', 'Instagram / WhatsApp', 'Indicação', 'Cliente antigo', 'Troca', 'Outro'];
 const ORIGEM_ANUNCIO = 'Tráfego pago';
 const CANAIS_TRAFEGO = ['Facebook / Instagram (Meta)', 'OLX (destaque)', 'Google', 'Outro'];
-const STATUS_ITEM = ['', 'Aguardando venda', 'Reservado', 'Chegando', 'Aguardando envio', 'Vendido'];
+const STATUS_ITEM = ['', 'Aguardando venda', 'Reservado', 'Chegando', 'Aguardando envio', 'Aguardando peças', 'Vendido'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
 const num = (v) => Number(v) || 0;
@@ -191,6 +191,15 @@ function nomeExibicao(p) {
 }
 
 // Igual ao PC: compra + conserto + combustível da busca + custo adicional; na venda, também o combustível da entrega
+// Telefone no padrão "22 99700-0344", sem o +55 (igual ao PC: _fmt_tel). O que não for número BR com DDD fica como veio.
+function fmtTel(tel) {
+  tel = (tel || '').trim();
+  if (/[^\d\s()+.\-\u2010-\u2015\u202a-\u202e\u2066-\u2069]/.test(tel)) return tel;
+  let d = tel.replace(/\D/g, '');
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+  else if (/^[\u202a\u2066 ]*\+/.test(tel)) return tel;
+  return d.length === 10 || d.length === 11 ? `${d.slice(0, 2)} ${d.slice(2, -4)}-${d.slice(-4)}` : tel;
+}
 const custosExtras = (p) => num(p.custo_busca) + num(p.custo_extra) + (p.data_venda ? num(p.custo_entrega) : 0);
 const custo = (p) => num(p.preco_compra) + num(p.custo_reparo) + custosExtras(p);
 const vendido = (p) => num(p.preco_venda) > 0 && !!p.data_venda;

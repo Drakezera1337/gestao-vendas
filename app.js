@@ -373,6 +373,7 @@ function vProduto(r) {
       ${!eCel && cats.includes('servico') ? linhaDet('Serviço', esc(p.servico_desc || 'Sim')) : ''}
       ${eCel ? linhaDet('Armazenamento', esc(p.armazenamento)) + linhaDet('Saúde da bateria', esc(p.saude_bateria)) : ''}
       ${linhaDet('Status', esc(p.status_item))}
+      ${p.status_item === 'Aguardando peças' && p.pecas_desc ? linhaDet('Peça aguardada', esc(p.pecas_desc)) : ''}
       ${linhaDet('Origem da compra', esc(p.origem_compra))}
       ${p.origem_venda ? linhaDet('Origem da venda', esc(p.origem_venda)) : ''}
       ${linhaDet('Observações', esc(p.observacoes))}
@@ -623,6 +624,7 @@ function vForm(r) {
     <div class="card bloco">
       ${campo('Observações', entrada('observacoes'))}
       ${campo('Status do item', `<select name="status_item">${opcoes(STATUS_ITEM)}</select>`)}
+      <div id="b_pecas">${campo('Qual peça está aguardando? *', entrada('pecas_desc'))}</div>
     </div>
 
     <div class="rodape-form">
@@ -643,7 +645,7 @@ function vForm(r) {
   if (p) {
     for (const n of ['nome', 'armazenamento', 'saude_bateria', 'plataforma', 'num_serie', 'console_nome', 'jogos_desc',
       'data_compra', 'data_envio_rep', 'data_entrega_rep', 'data_venda', 'nome_comprador', 'tel_comprador',
-      'observacoes', 'status_item', 'origem_compra', 'origem_venda']) setV(n, p[n]);
+      'observacoes', 'status_item', 'pecas_desc', 'origem_compra', 'origem_venda']) setV(n, p[n]);
     for (const n of ['preco_compra', 'preco_previsto', 'custo_reparo', 'preco_venda', 'val_cartao', 'val_pix', 'val_dinheiro', 'val_fiado']) setV(n, valorCampo(p[n]));
     setV('ctrl_orig', num(p.ctrl_orig) || ''); setV('ctrl_para', num(p.ctrl_para) || '');
     // recebedor de cada forma (venda antiga sem ele: sugere o recebedor único de antes)
@@ -686,6 +688,7 @@ function vForm(r) {
     $('#b_rep').classList.toggle('oculto', !el('reparo').checked);
     $('#b_troca').classList.toggle('oculto', !$('#troca').checked);
     $('#b_consertado').classList.toggle('oculto', !el('reparo').checked);
+    $('#b_pecas').classList.toggle('oculto', el('status_item').value !== 'Aguardando peças' || Boolean(el('data_venda').value));
     $('#b_venda').classList.toggle('oculto', !el('data_venda').value);
     for (const k of ['cartao', 'pix', 'dinheiro', 'fiado']) {
       $(`[data-val="pag_${k}"]`).classList.toggle('oculto', !el(`pag_${k}`).checked);
@@ -871,7 +874,7 @@ function vForm(r) {
       jogos_desc: eCel ? '' : txt('jogos_desc'),
       servico_desc: !eCel && c.c_servico ? txt('servico_desc') : '',
       troca_de: $('#troca').checked ? el('troca_de').value : '',
-      nome_comprador: txt('nome_comprador'), tel_comprador: txt('tel_comprador'),
+      nome_comprador: txt('nome_comprador'), tel_comprador: fmtTel(txt('tel_comprador')),
       data_envio_rep: el('reparo').checked ? el('data_envio_rep').value : '',
       data_entrega_rep: el('reparo').checked ? el('data_entrega_rep').value : '',
       plataforma: eCel ? '' : el('plataforma').value, num_serie: eCel ? '' : txt('num_serie'),
@@ -892,6 +895,8 @@ function vForm(r) {
     // com data de venda → status "Vendido"; venda desfeita → volta para "Aguardando venda"
     if (d.data_venda) d.status_item = 'Vendido';
     else if (d.status_item === 'Vendido') d.status_item = 'Aguardando venda';
+    d.pecas_desc = d.status_item === 'Aguardando peças' ? txt('pecas_desc') : '';
+    if (d.status_item === 'Aguardando peças' && !d.pecas_desc) return erro('Descreva qual peça está sendo aguardada.');
 
     const salvos = Dados.emLote(() => {
       const uids = [];
